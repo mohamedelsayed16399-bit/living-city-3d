@@ -203,6 +203,16 @@ function applyLowPower() {
 container.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
+window.__scene=scene;window.__renderer=renderer;
+// R26: distance-cull small props (draw-call bound scene: ~4800 meshes, ~1500 draws/frame)
+const _cqV=new THREE.Vector3(); const smallProps=[];
+function collectSmallProps(){smallProps.length=0;scene.traverse(function(o){
+  if(!o.isMesh||o.isInstancedMesh||!o.geometry||o.isSkinnedMesh)return;
+  if(!o.geometry.boundingSphere){try{o.geometry.computeBoundingSphere()}catch(e){return}}
+  var r=o.geometry.boundingSphere?o.geometry.boundingSphere.radius:99;
+  if(r<2.6)smallProps.push(o);});}
+window.__sp=function(){return smallProps.length};
+
 scene.background = new THREE.Color(0x87b5e0);
 scene.fog = new THREE.Fog(0x87b5e0, 120, 420);
 
@@ -12349,9 +12359,21 @@ window.__city = { bcamp, bcampTick, BCAMP, rep, repStart, mayor, mayorTick, RANK
   }
 };
 
+try{collectSmallProps()}catch(e){}
+let cullT=0.5;let aqF=0;
+const AQ={ratios:[CFG.pixelRatio,1.25,1.0,0.85],level:0,acc:0,fr:0,cool:1};
+window.__aq=function(){return AQ.level};
+function applyAdaptive(){if(lowPower)return;const r=AQ.ratios[AQ.level];renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,r));renderer.setSize(innerWidth,innerHeight);}
 function animate() {
   requestAnimationFrame(animate);
   const dtReal = Math.min(clock.getDelta(), 0.1);
+  const dt3 = dtReal*3;
+  AQ.fr++;aqF++;AQ.acc+=Math.min(0.2,dtReal);AQ.cool-=dtReal;
+  if(AQ.cool<=0&&AQ.acc>=0.9){const avg=AQ.acc/AQ.fr;AQ.fr=0;AQ.acc=0;
+    if(avg>0.045&&AQ.level<AQ.ratios.length-1){AQ.level++;applyAdaptive();AQ.cool=3;}
+    else if(avg<0.02&&AQ.level>0){AQ.level--;applyAdaptive();AQ.cool=3;}}
+  cullT-=dtReal; if(cullT<=0){cullT=0.3;const R2=92*92;for(let i=0;i<smallProps.length;i++){const o=smallProps[i];o.getWorldPosition(_cqV);o.visible=_cqV.distanceToSquared(camera.position)<R2;}}
+
   const dtGameHours = dtReal * CFG.gameHoursPerRealSec * state.speed;
 
   // construction pop-in animation
@@ -12366,24 +12388,24 @@ function animate() {
   perfT += dtReal * state.speed;
   updateTrafficLights(perfT);
   updateAudio();
-  updateBirds(dtReal);
-  updateFountains(dtReal);
-  updateFelucca(dtReal);
-  updateCruiseBoat(dtReal);
-  updateFire(dtReal);
-  updateVendors(dtReal);
-  updateBalloon(dtReal);
-  updateFish();
-  updateMetro(dtReal);
-  updateConstruction(dtReal);
-  updateFerry(dtReal);
-  updateConvoy(dtReal);
-  updateShowFountain(dtReal);
-  updateRainbow(dtReal);
-  updateMoulid(dtReal);
-  updateSouq(dtReal);
-  updateRiverBillboard(dtReal);
-  updateCornicheLife(dtReal);
+  if(aqF%3===0)updateBirds(dt3);
+  if(aqF%3===0)updateFountains(dt3);
+  if(aqF%3===0)updateFelucca(dt3);
+  if(aqF%3===0)updateCruiseBoat(dt3);
+  if(aqF%3===0)updateFire(dt3);
+  if(aqF%3===0)updateVendors(dt3);
+  if(aqF%3===0)updateBalloon(dt3);
+  if(aqF%3===0)updateFish();
+  if(aqF%3===0)updateMetro(dt3);
+  if(aqF%3===0)updateConstruction(dt3);
+  if(aqF%3===0)updateFerry(dt3);
+  if(aqF%3===0)updateConvoy(dt3);
+  if(aqF%3===0)updateShowFountain(dt3);
+  if(aqF%3===0)updateRainbow(dt3);
+  if(aqF%3===0)updateMoulid(dt3);
+  if(aqF%3===0)updateSouq(dt3);
+  if(aqF%3===0)updateRiverBillboard(dt3);
+  if(aqF%3===0)updateCornicheLife(dt3);
   updateFireStation(dtReal);
   updatePigeonLoft(dtReal);
   updateFishermen(dtReal);
@@ -12471,12 +12493,12 @@ function animate() {
   updateEcon(dtReal);
   updatePower(dtReal);
   updateStadium();
-  updateBalloonFestival(dtReal);
-  updateNileIsland(dtReal);
-  updateSpeedboat(dtReal);
-  updateClothSway(perfT);
-  updateKites(perfT);
-  updateFlags(perfT);
+  if(aqF%3===0)updateBalloonFestival(dt3);
+  if(aqF%3===0)updateNileIsland(dt3);
+  if(aqF%3===0)updateSpeedboat(dt3);
+  if(aqF%3===0)updateClothSway(perfT);
+  if(aqF%3===0)updateKites(perfT);
+  if(aqF%3===0)updateFlags(perfT);
 
   if (state.speed > 0) {
     state.hour += dtGameHours;
@@ -12486,12 +12508,12 @@ function animate() {
     updateWeather(dtGameHours, dtReal);
     updateEconomy(dtGameHours);
   }
-  updateLighting();
+  if(aqF%3===0)updateLighting();
   renderCitizens();
   renderCars();
   updateBuses(dtReal * state.speed);
-  updatePlane(dtReal);
-  updateFireworks(dtReal);
+  if(aqF%3===0)updatePlane(dt3);
+  if(aqF%3===0)updateFireworks(dt3);
 
   // clock display
   const hh = Math.floor(state.hour), mm = Math.floor((state.hour - hh) * 60);
