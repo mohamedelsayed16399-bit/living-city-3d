@@ -1,0 +1,147 @@
+{
+ "seeded": {
+  "money": 12345,
+  "day": 7,
+  "hour": 10.525,
+  "weather": "cloudy",
+  "plots": [
+   [
+    "0,0,0",
+    "house"
+   ],
+   [
+    "0,0,1",
+    "shop"
+   ],
+   [
+    "1,1,0",
+    "park"
+   ],
+   [
+    "2,2,0",
+    "mosque"
+   ],
+   [
+    "3,3,0",
+    "office"
+   ],
+   [
+    "5,4,0",
+    "construction"
+   ],
+   [
+    "4,4,0",
+    "tower"
+   ],
+   [
+    "4,4,1",
+    "tower"
+   ],
+   [
+    "4,4,2",
+    "tower"
+   ],
+   [
+    "4,4,3",
+    "tower"
+   ]
+  ],
+  "councilTax": 17,
+  "mayorXp": 432,
+  "citizens": 65,
+  "cars": 14
+ },
+ "afterStartSave": {
+  "money": 12346,
+  "day": 7,
+  "hour": 10.55,
+  "weather": "cloudy",
+  "constrFloors": 2,
+  "plots": [
+   [
+    "0,0,0",
+    "house"
+   ],
+   [
+    "0,0,1",
+    "shop"
+   ],
+   [
+    "1,1,0",
+    "park"
+   ],
+   [
+    "2,2,0",
+    "mosque"
+   ],
+   [
+    "3,3,0",
+    "office"
+   ],
+   [
+    "5,4,0",
+    "construction"
+   ],
+   [
+    "4,4,0",
+    "tower"
+   ],
+   [
+    "4,4,1",
+    "tower"
+   ],
+   [
+    "4,4,2",
+    "tower"
+   ],
+   [
+    "4,4,3",
+    "tower"
+   ]
+  ]
+ },
+ "build": {
+  "before": 10,
+  "after": 11,
+  "type": "house"
+ },
+ "buttons": {
+  "speed": 1,
+  "weather": "rain",
+  "cam": [
+   90,
+   85,
+   90
+  ],
+  "tool": "shop",
+  "toolOff": null,
+  "lowPower": "1",
+  "helpShown": "flex",
+  "helpHidden": "none"
+ },
+ "orbitMoved": 210.95168572102892,
+ "sim": {
+  "hour": 10.625000000000002,
+  "day": 7,
+  "money": 12354,
+  "visCitizens": 10,
+  "bad": 0,
+  "instanced": 44,
+  "keys": [
+   "camp_base_v1",
+   "livingCityCouncil",
+   "livingCityLowPower",
+   "livingCityV3",
+   "mayor_xp_v1"
+  ]
+ },
+ "reloaded": {
+  "day": 7,
+  "plots": 11,
+  "builtKept": "house",
+  "seededKept": "mosque"
+ }
+}
+EXTERNAL: []
+ERRORS: []
+TEST PASS

@@ -4,13 +4,10 @@
 <meta charset="UTF-8">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon.svg">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <meta name="description" content="المدينة الحية — مدينة 3D تنبض بالحياة — مشروع عربي في المتصفح (لعبة 3D)">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>المدينة الحية — مدينة 3D تنبض بالحياة</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { width:100%; height:100%; overflow:hidden; background:#0b1020; font-family:'Cairo',Tahoma,Arial,sans-serif; touch-action:none; }
@@ -186,6 +183,8 @@ const buildAnims = []; // {mesh, t}
 const container = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ antialias: !IS_MOBILE, powerPreference: 'high-performance' });
 renderer.setPixelRatio(CFG.pixelRatio);
+if ('useLegacyLights' in renderer) renderer.useLegacyLights = true; // r160 local three, r128 lighting semantics
+if (THREE.LinearSRGBColorSpace !== undefined) renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 renderer.setSize(innerWidth, innerHeight);
 if (CFG.shadows) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; }
 
@@ -328,8 +327,52 @@ function makeGroundTexture() {
     }
   }
   g.setLineDash([]);
+  // visual upgrade pass: surface detail over the base painting
+  let gseed = 29;
+  const grnd = () => (gseed = (gseed * 16807) % 2147483647) / 2147483647;
+  const nearRoad = (wx, wz) => {
+    for (let k = 0; k <= CFG.blocks; k++) {
+      const line = -HALF + k * CFG.pitch;
+      if (Math.abs(wx - line) < CFG.roadW / 2 + 2.6) return true;
+      if (Math.abs(wz - line) < CFG.roadW / 2 + 2.6) return true;
+    }
+    return Math.abs(wx - (-HALF + RIVER_K * CFG.pitch)) < 9;
+  };
+  // asphalt speckle + patches on road strips
+  for (let i = 0; i < 5200; i++) {
+    const wx = (grnd() * 2 - 1) * (HALF + 16), wz = (grnd() * 2 - 1) * (HALF + 16);
+    if (!nearRoad(wx, wz)) continue;
+    g.fillStyle = grnd() < 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.16)';
+    g.fillRect(W(wx), W(wz), 2.2, 2.2);
+  }
+  // sidewalk tile joints along road edges
+  g.strokeStyle = 'rgba(60,64,70,0.35)'; g.lineWidth = 1;
+  for (let k = 0; k <= CFG.blocks; k++) {
+    const line = -HALF + k * CFG.pitch;
+    for (const side of [-1, 1]) {
+      const off = (CFG.roadW / 2 + 1.1) * side;
+      if (k !== RIVER_K) { g.beginPath(); g.moveTo(W(line + off), 0); g.lineTo(W(line + off), S); g.stroke(); }
+      g.beginPath(); g.moveTo(0, W(line + off)); g.lineTo(S, W(line + off)); g.stroke();
+    }
+  }
+  // grass patches + flower dots away from roads
+  for (let i = 0; i < 1500; i++) {
+    const wx = (grnd() * 2 - 1) * (HALF + 14), wz = (grnd() * 2 - 1) * (HALF + 14);
+    if (nearRoad(wx, wz)) continue;
+    const r = grnd();
+    g.fillStyle = r < 0.72 ? 'rgba(46,96,38,0.30)' : (r < 0.86 ? 'rgba(240,220,90,0.75)' : 'rgba(235,150,180,0.75)');
+    g.beginPath(); g.arc(W(wx), W(wz), r < 0.72 ? 5 : 1.8, 0, Math.PI * 2); g.fill();
+  }
+  // manholes near intersections
+  g.fillStyle = 'rgba(20,22,26,0.55)';
+  for (let k = 0; k <= CFG.blocks; k++) for (let m = 0; m <= CFG.blocks; m++) {
+    if (k === RIVER_K) continue;
+    g.beginPath();
+    g.arc(W(-HALF + k * CFG.pitch + 2.2), W(-HALF + m * CFG.pitch - 2.2), 0.55 * w2c, 0, Math.PI * 2);
+    g.fill();
+  }
   const tex = new THREE.CanvasTexture(c);
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   return tex;
 }
 {
@@ -368,15 +411,52 @@ function makeFacade(wallColor, floors, lit) {
         if (!litHere) continue; // stay black
         g.fillStyle = warmColor ? '#ffd57a' : '#ffe9b0';
         g.fillRect(x, y, ww - 7, wh - 7);
+        g.fillStyle = 'rgba(120,70,20,0.55)';
+        g.fillRect(x + (ww - 7) / 2 - 1, y, 2, wh - 7); // mullion shadow
       } else {
-        g.fillStyle = '#22303e';
+        g.fillStyle = 'rgba(255,255,255,0.55)';           // frame
+        g.fillRect(x - 2, y - 2, ww - 3, wh - 3);
+        g.fillStyle = '#22303e';                          // glass
         g.fillRect(x, y, ww - 7, wh - 7);
-        g.fillStyle = 'rgba(255,255,255,0.25)';
-        g.fillRect(x, y, ww - 7, 2);
+        g.fillStyle = 'rgba(160,205,235,0.35)';           // sky reflection
+        g.beginPath();
+        g.moveTo(x, y + wh - 7); g.lineTo(x + (ww - 7) * 0.55, y);
+        g.lineTo(x + ww - 7, y); g.lineTo(x + (ww - 7) * 0.45, y + wh - 7);
+        g.closePath(); g.fill();
+        g.fillStyle = 'rgba(255,255,255,0.35)';           // mullion + sill
+        g.fillRect(x + (ww - 7) / 2 - 1, y, 2, wh - 7);
+        g.fillRect(x - 3, y + wh - 6, ww - 1, 3);
+        if ((r * 4 + col + floors) % 3 === 0) {           // AC unit under window
+          g.fillStyle = '#c8ccd2'; g.fillRect(x + 2, y + wh - 3, 11, 7);
+          g.fillStyle = 'rgba(0,0,0,0.30)'; g.fillRect(x + 3, y + wh - 1, 9, 1.6);
+          g.fillRect(x + 3, y + wh + 1.6, 9, 1.6);
+        }
+        if (r % 2 === 1) {                                // balcony rail hint
+          g.fillStyle = 'rgba(40,44,52,0.55)';
+          g.fillRect(x - 3, y + wh - 12, ww - 1, 2);
+          for (let bx = x - 2; bx < x + ww - 5; bx += 4) g.fillRect(bx, y + wh - 12, 1.4, 7);
+        }
       }
     }
   }
+  if (!lit) {
+    // cornice + plaster speckle + ground-floor band with door/shopfront
+    g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(0, 0, 128, 5);
+    g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(0, 5, 128, 3);
+    let sp = 13;
+    for (let i = 0; i < 240; i++) {
+      sp = (sp * 16807) % 2147483647;
+      g.fillStyle = sp % 2 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)';
+      g.fillRect(sp % 126, (sp >> 7) % 250, 2, 2);
+    }
+    g.fillStyle = 'rgba(0,0,0,0.28)'; g.fillRect(0, 226, 128, 30);
+    g.fillStyle = '#2c3e4c'; g.fillRect(8, 232, 44, 24); g.fillRect(76, 232, 44, 24);
+    g.fillStyle = 'rgba(160,205,235,0.30)'; g.fillRect(8, 232, 44, 6); g.fillRect(76, 232, 44, 6);
+    g.fillStyle = '#4a3626'; g.fillRect(57, 230, 14, 26);
+    g.fillStyle = '#d8b25a'; g.beginPath(); g.arc(68, 244, 2, 0, Math.PI * 2); g.fill();
+  }
   const tex = new THREE.CanvasTexture(c);
+  tex.anisotropy = 4;
   return tex;
 }
 const WALLS = ['#c9b8a3', '#b8c4ce', '#d4c9b0', '#a8b8c8', '#c8a898', '#9fb89a', '#bfb0c8', '#d0b89e'];
@@ -843,32 +923,115 @@ function initPalms() {
 }
 
 // ============================== Citizens ==============================
+// drawn atlas: face cell (top-left), shirt cell (top-right),
+// plain white (bottom-left), skin (bottom-right)
+function makePersonAtlas() {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#ffffff'; g.fillRect(0, 128, 128, 128);      // plain white
+  g.fillStyle = '#e0a878'; g.fillRect(128, 128, 128, 128);    // skin
+  // face cell: sphere front (+z) sits at u=0.25 of the cell -> x=32
+  g.fillStyle = '#e8b088'; g.fillRect(0, 0, 128, 128);
+  g.fillStyle = '#3a2a1c'; g.fillRect(0, 0, 128, 34);         // hair band
+  g.fillRect(0, 34, 14, 40); g.fillRect(114, 34, 14, 40);     // side hair
+  g.fillStyle = '#241a12';
+  g.beginPath(); g.arc(22, 62, 4.5, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(42, 62, 4.5, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#241a12'; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(15, 50); g.lineTo(29, 48); g.stroke();
+  g.beginPath(); g.moveTo(35, 48); g.lineTo(49, 50); g.stroke();
+  g.strokeStyle = '#8a5a34'; g.lineWidth = 3;
+  g.beginPath(); g.arc(32, 76, 9, Math.PI * 0.15, Math.PI * 0.85); g.stroke();
+  g.fillStyle = 'rgba(230,120,110,0.45)';
+  g.beginPath(); g.arc(12, 76, 6, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(52, 76, 6, 0, Math.PI * 2); g.fill();
+  // shirt cell: front at x=128+32=160 (collar, buttons, pocket)
+  g.fillStyle = '#f4f6f8'; g.fillRect(128, 0, 128, 128);
+  g.fillStyle = 'rgba(0,0,0,0.10)'; g.fillRect(128, 0, 16, 128); g.fillRect(240, 0, 16, 128);
+  g.fillStyle = 'rgba(0,0,0,0.16)';
+  g.beginPath(); g.moveTo(146, 0); g.lineTo(174, 0); g.lineTo(160, 26); g.closePath(); g.fill();
+  g.fillStyle = '#5a6470';
+  for (let y = 36; y < 122; y += 18) { g.beginPath(); g.arc(160, y, 3, 0, Math.PI * 2); g.fill(); }
+  g.strokeStyle = 'rgba(0,0,0,0.28)'; g.lineWidth = 2.5; g.strokeRect(178, 44, 24, 26);
+  g.fillStyle = 'rgba(0,0,0,0.20)'; g.fillRect(128, 116, 128, 12); // hem
+  const tex = new THREE.CanvasTexture(c);
+  tex.anisotropy = 4;
+  return tex;
+}
 const personGeo = (() => {
-  const g1 = new THREE.CylinderGeometry(0.22, 0.3, 0.95, 6); g1.translate(0, 0.475, 0);
-  const g2 = new THREE.SphereGeometry(0.21, 6, 5); g2.translate(0, 1.13, 0);
-  const merged = mergeGeos([g1, g2]);
-  return merged;
+  // articulated citizen, mid-stride: legs/shoes, torso, arms/hands, head/hair
+  const parts = [];
+  const legL = new THREE.BoxGeometry(0.14, 0.52, 0.16); legL.translate(0, -0.26, 0); legL.rotateX(0.38); legL.translate(-0.10, 0.56, 0);
+  const legR = new THREE.BoxGeometry(0.14, 0.52, 0.16); legR.translate(0, -0.26, 0); legR.rotateX(-0.38); legR.translate(0.10, 0.56, 0);
+  parts.push(paintGeo(remapUV(legL, 0.02, 0.02, 0.4, 0.4), 0x33415c));
+  parts.push(paintGeo(remapUV(legR, 0.02, 0.02, 0.4, 0.4), 0x2c3850));
+  const shoeL = new THREE.BoxGeometry(0.15, 0.09, 0.26); shoeL.translate(-0.10, 0.045, 0.20);
+  const shoeR = new THREE.BoxGeometry(0.15, 0.09, 0.26); shoeR.translate(0.10, 0.045, -0.16);
+  parts.push(paintGeo(remapUV(shoeL, 0.02, 0.02, 0.4, 0.4), 0x22242a));
+  parts.push(paintGeo(remapUV(shoeR, 0.02, 0.02, 0.4, 0.4), 0x22242a));
+  const torso = new THREE.CylinderGeometry(0.215, 0.27, 0.56, 10); torso.translate(0, 0.82, 0);
+  parts.push(remapUV(torso, 0.5, 0.5, 0.5, 0.5)); // shirt cell
+  const armL = new THREE.CylinderGeometry(0.065, 0.055, 0.5, 7); armL.translate(0, -0.25, 0); armL.rotateX(-0.42); armL.rotateZ(0.22); armL.translate(-0.28, 1.04, 0);
+  const armR = new THREE.CylinderGeometry(0.065, 0.055, 0.5, 7); armR.translate(0, -0.25, 0); armR.rotateX(0.42); armR.rotateZ(-0.22); armR.translate(0.28, 1.04, 0);
+  parts.push(remapUV(armL, 0.02, 0.02, 0.4, 0.4)); // plain white -> instance tint = sleeve
+  parts.push(remapUV(armR, 0.02, 0.02, 0.4, 0.4));
+  const handL = new THREE.SphereGeometry(0.075, 7, 6); handL.translate(-0.40, 0.60, -0.20);
+  const handR = new THREE.SphereGeometry(0.075, 7, 6); handR.translate(0.40, 0.60, 0.20);
+  parts.push(remapUV(handL, 0.52, 0.02, 0.4, 0.4)); // skin cell
+  parts.push(remapUV(handR, 0.52, 0.02, 0.4, 0.4));
+  const head = new THREE.SphereGeometry(0.215, 12, 10); head.scale(0.92, 1.08, 0.98); head.translate(0, 1.32, 0);
+  parts.push(remapUV(head, 0, 0.5, 0.5, 0.5)); // face cell
+  const hair = new THREE.SphereGeometry(0.222, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.42);
+  hair.scale(0.94, 1.08, 1.0); hair.translate(0, 1.335, -0.012);
+  parts.push(paintGeo(remapUV(hair, 0.02, 0.02, 0.4, 0.4), 0x3a2a1c));
+  return mergeGeos(parts);
 })();
 function mergeGeos(geos) {
-  // minimal non-indexed merge (r128 compatible)
+  // minimal non-indexed merge; carries uv + vertex color (defaults: uv 0, white)
   let total = 0;
-  const nonIndexed = geos.map(g => g.toNonIndexed());
+  const nonIndexed = geos.map(g => g.index ? g.toNonIndexed() : g);
   for (const g of nonIndexed) total += g.attributes.position.count;
   const pos = new Float32Array(total * 3), norm = new Float32Array(total * 3);
+  const uv = new Float32Array(total * 2), col = new Float32Array(total * 3).fill(1);
   let o = 0;
   for (const g of nonIndexed) {
     pos.set(g.attributes.position.array, o * 3);
     norm.set(g.attributes.normal.array, o * 3);
+    if (g.attributes.uv) uv.set(g.attributes.uv.array, o * 2);
+    if (g.attributes.color) col.set(g.attributes.color.array, o * 3);
     o += g.attributes.position.count;
   }
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   out.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+  out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  out.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return out;
 }
-const personMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+// visual upgrade helpers: bake a flat vertex color / remap uv into an atlas cell
+function paintGeo(geo, hex) {
+  const c = new THREE.Color(hex), n = geo.attributes.position.count;
+  const arr = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b; }
+  geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+  return geo;
+}
+function remapUV(geo, u0, v0, us, vs) {
+  const a = geo.attributes.uv;
+  if (a) for (let i = 0; i < a.count; i++) a.setXY(i, u0 + a.getX(i) * us, v0 + a.getY(i) * vs);
+  return geo;
+}
+function blobShadowMesh(count, radius) {
+  const g = new THREE.CircleGeometry(radius, 14); g.rotateX(-Math.PI / 2);
+  const m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0x0a1408, transparent: true, opacity: 0.22, depthWrite: false }), count);
+  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  m.renderOrder = 1;
+  return m;
+}
+const personMat = new THREE.MeshLambertMaterial({ color: 0xffffff, map: makePersonAtlas(), vertexColors: true });
 const CITIZEN_SCALE = 1.35;
 let citizensMesh = null;
+let citizenShadowMesh = null;
 const citizens = [];
 
 const carGeo = (() => {
@@ -877,7 +1040,33 @@ const carGeo = (() => {
   return mergeGeos([body, cab]);
 })();
 const carMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+const carDetailGeo = (() => {
+  const parts = [];
+  const win = new THREE.BoxGeometry(1.18, 0.42, 0.99); win.translate(-0.1, 1.04, 0);
+  parts.push(paintGeo(win, 0x1c2c3c));
+  for (const sx of [0.72, -0.72]) for (const sz of [0.52, -0.52]) {
+    const wheel = new THREE.CylinderGeometry(0.22, 0.22, 0.13, 12);
+    wheel.rotateX(Math.PI / 2); wheel.translate(sx, 0.22, sz);
+    parts.push(paintGeo(wheel, 0x16181c));
+    const hub = new THREE.CylinderGeometry(0.10, 0.10, 0.14, 8);
+    hub.rotateX(Math.PI / 2); hub.translate(sx, 0.22, sz);
+    parts.push(paintGeo(hub, 0xb9c2cc));
+  }
+  const bumpF = new THREE.BoxGeometry(0.16, 0.18, 1.08); bumpF.translate(1.14, 0.32, 0);
+  const bumpB = new THREE.BoxGeometry(0.16, 0.18, 1.08); bumpB.translate(-1.14, 0.32, 0);
+  parts.push(paintGeo(bumpF, 0x3a4048)); parts.push(paintGeo(bumpB, 0x3a4048));
+  for (const sz of [0.34, -0.34]) {
+    const tail = new THREE.BoxGeometry(0.06, 0.13, 0.24); tail.translate(-1.12, 0.58, sz);
+    parts.push(paintGeo(tail, 0xd42a2a));
+  }
+  const stripe = new THREE.BoxGeometry(2.24, 0.10, 1.07); stripe.translate(0, 0.68, 0);
+  parts.push(paintGeo(stripe, 0xe8ecf0));
+  return mergeGeos(parts);
+})();
+const carDetailMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
 let carsMesh = null;
+let carDetailMesh = null;
+let carShadowMesh = null;
 const cars = [];
 
 const CAR_COLORS = [0xd43a2f, 0x2f6fed, 0xf0f0f0, 0x222831, 0xf2b02e, 0x3fae5a, 0x8a4ad4, 0xd4822f];
@@ -1044,11 +1233,14 @@ function buildCitizenInstances() {
   if (citizensMesh) { scene.remove(citizensMesh); citizensMesh.geometry.dispose(); }
   citizensMesh = new THREE.InstancedMesh(personGeo, personMat, citizens.length);
   citizensMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  const col = new THREE.Color();
+  const col = new THREE.Color(), white = new THREE.Color(0xffffff);
   for (let i = 0; i < citizens.length; i++) {
-    citizensMesh.setColorAt(i, col.setHex(citizens[i].color));
+    citizensMesh.setColorAt(i, col.setHex(citizens[i].color).lerp(white, 0.45));
   }
   scene.add(citizensMesh);
+  if (citizenShadowMesh) scene.remove(citizenShadowMesh);
+  citizenShadowMesh = blobShadowMesh(citizens.length, 0.42);
+  scene.add(citizenShadowMesh);
 }
 
 const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
@@ -1058,7 +1250,7 @@ function renderCitizens() {
   if (!citizensMesh) return;
   for (let i = 0; i < citizens.length; i++) {
     const cz = citizens[i];
-    if (!cz.visible) { citizensMesh.setMatrixAt(i, ZERO_M); continue; }
+    if (!cz.visible) { citizensMesh.setMatrixAt(i, ZERO_M); if (citizenShadowMesh) citizenShadowMesh.setMatrixAt(i, ZERO_M); continue; }
     const sitting = cz.state === 'sit';
     const bobY = sitting ? 0.34 : Math.abs(Math.sin(cz.bob || 0)) * 0.12;
     let sc = CITIZEN_SCALE * Math.max(0.02, cz.fade === undefined ? 1 : cz.fade);
@@ -1066,17 +1258,30 @@ function renderCitizens() {
     _q.setFromAxisAngle(_UP, cz.heading || 0);
     _m4.compose(_v, _q, _s);
     citizensMesh.setMatrixAt(i, _m4);
+    if (citizenShadowMesh) {
+      _v.set(cz.x, 0.03, cz.z); _s.set(sc, 1, sc); _q.identity();
+      _m4.compose(_v, _q, _s);
+      citizenShadowMesh.setMatrixAt(i, _m4);
+    }
   }
   citizensMesh.instanceMatrix.needsUpdate = true;
+  if (citizenShadowMesh) citizenShadowMesh.instanceMatrix.needsUpdate = true;
 }
 
 // ============================== Buses (fixed loop on outer roads) ==============================
 const busGeo = (() => {
   const body = new THREE.BoxGeometry(4.6, 1.5, 1.3); body.translate(0, 0.95, 0);
   const win = new THREE.BoxGeometry(4.0, 0.6, 1.34); win.translate(-0.1, 1.25, 0);
-  return mergeGeos([body, win]);
+  const stripe = new THREE.BoxGeometry(4.62, 0.22, 1.32); stripe.translate(0, 0.55, 0);
+  const parts = [paintGeo(body, 0x2e9e6b), paintGeo(win, 0x1c2c3c), paintGeo(stripe, 0xf2e8c8)];
+  for (const sx of [1.55, -1.55]) for (const sz of [0.62, -0.62]) {
+    const wheel = new THREE.CylinderGeometry(0.34, 0.34, 0.16, 12);
+    wheel.rotateX(Math.PI / 2); wheel.translate(sx, 0.34, sz);
+    parts.push(paintGeo(wheel, 0x16181c));
+  }
+  return mergeGeos(parts);
 })();
-const busMat = new THREE.MeshLambertMaterial({ color: 0x2e9e6b });
+const busMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
 const N_BUS = IS_MOBILE ? 2 : 3;
 const buses = [];
 let busMesh = null;
@@ -1202,21 +1407,35 @@ function newCar(id) {
 // minibuses (white) and tok-toks (yellow) share the car logic
 const minibusGeo = (() => {
   const body = new THREE.BoxGeometry(3.4, 1.35, 1.25); body.translate(0, 0.85, 0);
-  const top = new THREE.BoxGeometry(3.0, 0.5, 1.2); top.translate(0, 1.7, 0);
-  return mergeGeos([body, top]);
+  const win = new THREE.BoxGeometry(3.1, 0.55, 1.29); win.translate(-0.05, 1.18, 0);
+  const stripe = new THREE.BoxGeometry(3.42, 0.18, 1.27); stripe.translate(0, 0.5, 0);
+  const parts = [paintGeo(body, 0xf2f4f6), paintGeo(win, 0x1c2c3c), paintGeo(stripe, 0x2f6fed)];
+  for (const sx of [1.15, -1.15]) for (const sz of [0.6, -0.6]) {
+    const wheel = new THREE.CylinderGeometry(0.28, 0.28, 0.14, 12);
+    wheel.rotateX(Math.PI / 2); wheel.translate(sx, 0.28, sz);
+    parts.push(paintGeo(wheel, 0x16181c));
+  }
+  return mergeGeos(parts);
 })();
 const toktokGeo = (() => {
   const body = new THREE.BoxGeometry(1.5, 0.8, 1.1); body.translate(0, 0.5, 0);
   const roof = new THREE.BoxGeometry(1.4, 0.5, 1.05); roof.translate(-0.1, 1.15, 0);
-  return mergeGeos([body, roof]);
+  const shield = new THREE.BoxGeometry(0.08, 0.42, 0.9); shield.translate(0.72, 1.05, 0);
+  const parts = [paintGeo(body, 0xf2c02e), paintGeo(roof, 0x2a2e33), paintGeo(shield, 0x9fd4e8)];
+  for (const sx of [0.55, -0.55]) for (const sz of [0.52, -0.52]) {
+    const wheel = new THREE.CylinderGeometry(0.2, 0.2, 0.12, 10);
+    wheel.rotateX(Math.PI / 2); wheel.translate(sx, 0.2, sz);
+    parts.push(paintGeo(wheel, 0x16181c));
+  }
+  return mergeGeos(parts);
 })();
 const minibuses = [], toktoks = [];
 let minibusMesh = null, toktokMesh = null;
 function initExtraVehicles() {
   for (let i = 0; i < (IS_MOBILE ? 4 : 7); i++) { const v = newCar(i); v.speed = 6 + Math.random() * 3; minibuses.push(v); }
   for (let i = 0; i < (IS_MOBILE ? 4 : 7); i++) { const v = newCar(i); v.speed = 4.5 + Math.random() * 2; toktoks.push(v); }
-  minibusMesh = new THREE.InstancedMesh(minibusGeo, new THREE.MeshLambertMaterial({ color: 0xf2f4f6 }), minibuses.length);
-  toktokMesh = new THREE.InstancedMesh(toktokGeo, new THREE.MeshLambertMaterial({ color: 0xf2c02e }), toktoks.length);
+  minibusMesh = new THREE.InstancedMesh(minibusGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }), minibuses.length);
+  toktokMesh = new THREE.InstancedMesh(toktokGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }), toktoks.length);
   minibusMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   toktokMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   scene.add(minibusMesh, toktokMesh);
@@ -1289,6 +1508,7 @@ const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.22, 6, 5), new THREE.Me
 beacon.visible = false;
 scene.add(beacon);
 const ambMesh = new THREE.Mesh(carGeo, new THREE.MeshLambertMaterial({ color: 0xf4f6f8 }));
+ambMesh.add(new THREE.Mesh(carDetailGeo, carDetailMat));
 ambMesh.visible = false;
 scene.add(ambMesh);
 let beaconT = 0;
@@ -1301,6 +1521,13 @@ function buildCarInstances() {
   const col = new THREE.Color();
   for (let i = 0; i < cars.length; i++) carsMesh.setColorAt(i, col.setHex(cars[i].color));
   scene.add(carsMesh);
+  if (carDetailMesh) scene.remove(carDetailMesh);
+  carDetailMesh = new THREE.InstancedMesh(carDetailGeo, carDetailMat, cars.length);
+  carDetailMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  scene.add(carDetailMesh);
+  if (carShadowMesh) scene.remove(carShadowMesh);
+  carShadowMesh = blobShadowMesh(cars.length, 1.35);
+  scene.add(carShadowMesh);
   if (headlightMesh) scene.remove(headlightMesh);
   headlightMesh = new THREE.InstancedMesh(headlightGeo, headlightMat, cars.length);
   headlightMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -1311,7 +1538,7 @@ function renderCars() {
   const laneOff = 1.9;
   for (let i = 0; i < cars.length; i++) {
     const car = cars[i];
-    if (car.targetActive === false) { carsMesh.setMatrixAt(i, ZERO_M); continue; }
+    if (car.targetActive === false) { carsMesh.setMatrixAt(i, ZERO_M); if (carDetailMesh) carDetailMesh.setMatrixAt(i, ZERO_M); if (carShadowMesh) carShadowMesh.setMatrixAt(i, ZERO_M); continue; }
     const x = car.dir === 'x' ? car.pos : car.line + laneOff * car.heading;
     const z = car.dir === 'x' ? car.line + laneOff * car.heading : car.pos;
     _v.set(x, 0.1, z);
@@ -1319,6 +1546,13 @@ function renderCars() {
     _s.set(1, 1, 1);
     _m4.compose(_v, _q, _s);
     carsMesh.setMatrixAt(i, _m4);
+    if (carDetailMesh) carDetailMesh.setMatrixAt(i, _m4);
+    if (carShadowMesh) {
+      const sy = _v.y; _v.y = 0.025; _s.set(1, 1, 0.62);
+      _m4.compose(_v, _q, _s);
+      carShadowMesh.setMatrixAt(i, _m4);
+      _v.y = sy; _s.set(1, 1, 1);
+    }
     if (headlightMesh) {
       _s.set(nightGlow, nightGlow, nightGlow);
       _m4.compose(_v, _q, _s);
@@ -1326,6 +1560,8 @@ function renderCars() {
     }
   }
   carsMesh.instanceMatrix.needsUpdate = true;
+  if (carDetailMesh) carDetailMesh.instanceMatrix.needsUpdate = true;
+  if (carShadowMesh) carShadowMesh.instanceMatrix.needsUpdate = true;
   if (headlightMesh) headlightMesh.instanceMatrix.needsUpdate = true;
   renderVehicleList(minibuses, minibusMesh);
   renderVehicleList(toktoks, toktokMesh);
@@ -12537,7 +12773,7 @@ document.getElementById('loading').style.display = 'none';
 animate();
 };</script>
 <script>/* muse sim-fix #2: lazy-load Three.js + OrbitControls after first paint */
-(function(){function load(src,cb){var s=document.createElement('script');s.src=src;s.onload=cb;s.onerror=cb;document.head.appendChild(s);}function go(){load('https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js',function(){load('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js',function(){try{window.__museBoot()}catch(e){console.error(e)}});});}requestAnimationFrame(function(){requestAnimationFrame(go)});})();
+(function(){function load(src,cb){var s=document.createElement('script');s.src=src;s.onload=cb;s.onerror=cb;document.head.appendChild(s);}function go(){load('./three.min.js',function(){load('./orbit-controls.js',function(){try{window.__museBoot()}catch(e){console.error(e)}});});}requestAnimationFrame(function(){requestAnimationFrame(go)});})();
 </script>
 <!-- muse-fix: localStorage export/import -->
 <div style="margin:12px;text-align:center">

@@ -1,0 +1,3 @@
+BOOT TIMEOUT Page.wait_for_function: Timeout 120000ms exceeded.
+INFO {"citizens": 65, "vis": 34, "cars": 14, "money": 5000, "day": 1, "hour": 10.5, "plots": 244, "pop": 449}
+ERRORS []
