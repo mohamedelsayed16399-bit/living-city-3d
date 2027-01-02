@@ -12887,5 +12887,7 @@ document.addEventListener("scroll",upd,true);addEventListener("resize",upd);setI
 b.onclick=function(){var r=real(); if(r){r.scrollIntoView({block:'center'});setTimeout(()=>r.click(),60)} b.remove()};
 // اختفاء تلقائي لو اللعب بدأ فعلًا (زر البدء الحقيقي اختفى/القائمة قفلت)
 var n=0,iv=setInterval(function(){n++;var r=real();if(!r||r.offsetParent===null&&getComputedStyle(r).display==='none'){} if(n>40)clearInterval(iv)},1000);
-})()</script></body>
+})()</script><script src="./hero3d.js"></script>
+<script>Hero3D({"id": "living-city-3d", "menuId": "helpOverlay", "sky": 10474738, "ground": 8367706, "credit": "أصول 3D: Kenney + Quaternius (CC0)", "models": [{"u": "./assets3d/city/building-a.glb", "x": -8.5, "z": -6, "ry": 0, "h": 10}, {"u": "./assets3d/city/building-skyscraper-a.glb", "x": 8.5, "z": -10, "ry": 0, "h": 16}, {"u": "./assets3d/city/building-b.glb", "x": 8.5, "z": -2, "ry": 0, "h": 9}, {"u": "./assets3d/city/building-e.glb", "x": -9, "z": -16, "ry": 0, "h": 8}, {"u": "./assets3d/suburb/building-type-a.glb", "x": -8, "z": -24, "ry": 0, "h": 6}, {"u": "./assets3d/car/taxi.glb", "x": -1.8, "z": -4, "ry": 0, "h": 1.6, "move": 7.0}, {"u": "./assets3d/car/sedan.glb", "x": 1.8, "z": -18, "ry": 3.14159, "h": 1.5, "move": -6.0}, {"u": "./assets3d/nature/palm-tree.glb", "x": -5.6, "z": -12, "ry": 0, "h": 6}, {"u": "./assets3d/nature/palm-tree.glb", "x": 5.6, "z": -20, "ry": 1.2, "h": 6.5}], "strips": [{"w": 7, "d": 120, "c": 4015184, "x": 0, "z": -30}, {"w": 0.35, "d": 120, "c": 16111470, "x": 0, "z": -30, "y": 0.04}], "lightenMenu": true, "hideWhenId": "loading", "deferUntilId": "loading"})</script>
+</body>
 </html>
